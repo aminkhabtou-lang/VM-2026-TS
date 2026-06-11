@@ -1,0 +1,625 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>VM 2026 – Tippekonkurrence</title>
+<style>
+  :root {
+    --pitch: #1a6b2f;
+    --pitch-dark: #0f3d1a;
+    --gold: #f0c040;
+    --gold-dark: #c9a020;
+    --chalk: #f2f2ed;
+    --chalk-dim: #ddddd5;
+    --ink: #111;
+    --ink-mid: #444;
+    --ink-soft: #777;
+    --card: #fff;
+    --border: #e4e4dc;
+    --blue: #1a3a7a;
+    --shadow: 0 2px 10px rgba(0,0,0,0.08);
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--chalk); color: var(--ink); min-height: 100vh; padding-bottom: 80px; }
+
+  /* HEADER */
+  .hdr { background: var(--pitch-dark); color: #fff; padding: 14px 16px 0; position: sticky; top: 0; z-index: 100; border-bottom: 3px solid var(--gold); }
+  .hdr-top { display: flex; align-items: center; justify-content: space-between; padding-bottom: 10px; }
+  .hdr-sub { font-size: 11px; color: var(--gold); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .hdr-title { font-size: 18px; font-weight: 800; }
+  .hdr-badge { background: var(--gold); color: var(--pitch-dark); font-size: 11px; font-weight: 800; padding: 4px 10px; border-radius: 20px; white-space: nowrap; }
+
+  /* SYNC BAR */
+  .sync-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 16px; background: #f0f8f2; border-bottom: 1px solid #d0e8d8; font-size: 12px; color: #555; }
+  .sync-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; transition: background .3s; }
+  .sync-dot.ok { background: #2a9a4a; }
+  .sync-dot.busy { background: #f0a020; }
+  .sync-dot.err { background: #c0392b; }
+  .sync-btn { background: none; border: 1px solid #aaa; border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer; color: #444; }
+
+  /* TABS */
+  .tabs { display: flex; background: var(--pitch-dark); padding: 0 4px 10px; gap: 4px; }
+  .tab { flex: 1; background: rgba(255,255,255,.1); color: rgba(255,255,255,.55); border: none; border-radius: 8px; padding: 9px 4px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all .15s; }
+  .tab.on { background: var(--gold); color: var(--pitch-dark); }
+
+  /* VIEWS */
+  .view { display: none; padding: 16px; }
+  .view.on { display: block; }
+
+  /* CARDS */
+  .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); overflow: hidden; margin-bottom: 8px; }
+  .sec-lbl { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .07em; margin: 18px 0 10px; }
+
+  /* SCOREBOARD */
+  .score-row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; cursor: pointer; background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); margin-bottom: 8px; border-left: 4px solid var(--border); }
+  .score-row.r1 { border-left-color: var(--gold-dark); }
+  .score-row.r2 { border-left-color: #999; }
+  .score-row.r3 { border-left-color: #b06000; }
+  .rank-n { font-size: 22px; font-weight: 800; color: #bbb; min-width: 28px; text-align: center; }
+  .r1 .rank-n { color: var(--gold-dark); } .r2 .rank-n { color: #888; } .r3 .rank-n { color: #b06000; }
+  .score-info { flex: 1; }
+  .score-name { font-size: 16px; font-weight: 700; }
+  .score-sub { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
+  .score-pts { text-align: right; }
+  .score-pts-n { font-size: 24px; font-weight: 800; color: var(--pitch); }
+  .score-pts-l { font-size: 10px; color: #aaa; text-transform: uppercase; letter-spacing: .05em; }
+
+  /* RULES */
+  .rules { background: var(--card); border-radius: var(--radius); padding: 14px 16px; margin-top: 4px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .rules h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin-bottom: 10px; }
+  .pt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .pt-item { background: var(--chalk); border-radius: 7px; padding: 8px 10px; }
+  .pt-lbl { font-size: 11px; color: var(--ink-soft); }
+  .pt-val { font-size: 16px; font-weight: 800; color: var(--pitch); }
+  .rules p { font-size: 12px; color: var(--ink-soft); line-height: 1.55; margin-top: 6px; }
+
+  /* PERSON SELECTOR */
+  .person-box { padding: 12px 14px; }
+  .person-box label { font-size: 12px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .06em; display: block; margin-bottom: 8px; }
+  .person-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .p-btn { background: var(--chalk); border: 2px solid var(--border); border-radius: 8px; padding: 7px 13px; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--ink); transition: all .15s; }
+  .p-btn.on { background: var(--pitch); border-color: var(--pitch); color: #fff; }
+  .prog-bar { height: 4px; background: var(--chalk-dim); border-radius: 2px; margin-top: 10px; overflow: hidden; }
+  .prog-fill { height: 100%; background: var(--gold); border-radius: 2px; transition: width .3s; }
+  .prog-lbl { font-size: 11px; color: var(--ink-soft); margin-top: 3px; }
+
+  /* GROUP GRID */
+  .grp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grp-hdr { background: var(--pitch); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .06em; padding: 7px 12px; display: flex; justify-content: space-between; }
+  .grp-body { padding: 8px; }
+  .pick-lbl { font-size: 10px; font-weight: 700; color: #888; text-transform: uppercase; letter-spacing: .05em; display: block; margin-bottom: 3px; }
+  select { width: 100%; background: var(--chalk); border: 1px solid var(--chalk-dim); border-radius: 6px; padding: 8px 24px 8px 8px; font-size: 13px; font-weight: 500; color: var(--ink); -webkit-appearance: none; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23999'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; cursor: pointer; margin-bottom: 6px; font-family: inherit; }
+  select:focus { outline: none; border-color: var(--pitch); }
+  select.fg { background-color: #edf7ef; border-color: #a0d0aa; color: var(--pitch-dark); font-weight: 600; }
+  select.fb { background-color: #edf2ff; border-color: #a0b8e8; color: var(--blue); font-weight: 600; }
+
+  /* KNOCKOUT */
+  .ko-hdr { background: var(--blue); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .05em; padding: 9px 14px; display: flex; justify-content: space-between; align-items: center; }
+  .pts-badge { background: rgba(255,255,255,.18); border-radius: 6px; padding: 2px 7px; font-size: 11px; }
+  .ko-body { padding: 10px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* MESTER */
+  .mester-card { background: linear-gradient(135deg, var(--pitch-dark), #0a2810); border-radius: var(--radius); padding: 18px; text-align: center; margin-bottom: 8px; }
+  .mester-lbl { font-size: 11px; font-weight: 700; color: var(--gold); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 10px; }
+  .mester-card select { background: rgba(255,255,255,.1); border: 2px solid var(--gold); color: #fff; font-size: 15px; font-weight: 700; padding: 12px 32px 12px 16px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23f0c040'/%3E%3C/svg%3E"); text-align: center; margin-bottom: 0; }
+  .mester-card select option { color: var(--ink); background: #fff; }
+  .mester-card select.fm { background-color: rgba(240,192,64,.2); }
+
+  /* SAVE BAR */
+  .save-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card); border-top: 1px solid var(--border); padding: 12px 16px; z-index: 200; display: none; }
+  .save-bar.on { display: block; }
+  .save-btn { width: 100%; background: var(--pitch); color: #fff; border: none; border-radius: var(--radius); padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .save-btn:disabled { background: #bbb; cursor: default; }
+
+  /* COMPARE */
+  .cmp-hdr { background: var(--pitch); color: #fff; font-size: 13px; font-weight: 700; padding: 10px 14px; display: flex; justify-content: space-between; cursor: pointer; }
+  .cmp-body { overflow-x: auto; padding: 10px 8px; display: none; }
+  .cmp-body.on { display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th { font-size: 10px; font-weight: 700; color: var(--ink-soft); text-transform: uppercase; letter-spacing: .04em; text-align: center; padding: 4px 3px; border-bottom: 1px solid var(--border); }
+  th.lft { text-align: left; }
+  td { padding: 5px 3px; border-bottom: 1px solid #f0f0ec; color: var(--ink-mid); text-align: center; }
+  td.lft { text-align: left; font-weight: 600; font-size: 11px; color: var(--ink); white-space: nowrap; }
+  .chip { display: inline-block; background: #edf7ef; color: var(--pitch-dark); border-radius: 5px; padding: 2px 5px; font-size: 10px; font-weight: 600; }
+
+  /* ADMIN */
+  .admin-input { width: 100%; background: var(--chalk); border: 1px solid var(--border); border-radius: 6px; padding: 10px; font-size: 14px; margin-bottom: 8px; font-family: inherit; }
+
+  /* TOAST */
+  .toast { position: fixed; top: 80px; left: 50%; transform: translateX(-50%) translateY(-10px); background: var(--pitch-dark); color: #fff; padding: 10px 20px; border-radius: 20px; font-size: 14px; font-weight: 600; z-index: 300; border: 1px solid var(--gold); opacity: 0; transition: all .25s; pointer-events: none; white-space: nowrap; }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* EMPTY */
+  .empty { text-align: center; padding: 40px 20px; color: #aaa; }
+  .empty .ico { font-size: 40px; margin-bottom: 12px; display: block; }
+
+  /* SPINNER */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spin { display: inline-block; animation: spin .8s linear infinite; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="hdr">
+  <div class="hdr-top">
+    <div>
+      <div class="hdr-sub">VM 2026 · USA / Canada / Mexico</div>
+      <div class="hdr-title">Tippekonkurrence</div>
+    </div>
+    <span class="hdr-badge">11 deltagere</span>
+  </div>
+</div>
+
+<!-- SYNC BAR -->
+<div class="sync-bar">
+  <span><span class="sync-dot busy" id="syncDot"></span><span id="syncTxt">Forbinder…</span></span>
+  <button class="sync-btn" onclick="loadAll()">↻ Opdater</button>
+</div>
+
+<!-- TABS -->
+<div class="tabs">
+  <button class="tab on" onclick="showTab('scoreboard')">🏆 Stilling</button>
+  <button class="tab" onclick="showTab('tips')">✏️ Tips</button>
+  <button class="tab" onclick="showTab('sammenlign')">👁 Sammenlign</button>
+  <button class="tab" onclick="showTab('admin')">⚙️ Admin</button>
+</div>
+
+<!-- SCOREBOARD -->
+<div class="view on" id="view-scoreboard">
+  <p class="sec-lbl">Live stilling</p>
+  <div id="scoreList"></div>
+  <div class="rules">
+    <h3>Pointsystem</h3>
+    <div class="pt-grid">
+      <div class="pt-item"><div class="pt-lbl">Gruppefase</div><div class="pt-val">1–2 pt</div></div>
+      <div class="pt-item"><div class="pt-lbl">Sekstendedels</div><div class="pt-val">3 pt</div></div>
+      <div class="pt-item"><div class="pt-lbl">Ottendedels</div><div class="pt-val">4 pt</div></div>
+      <div class="pt-item"><div class="pt-lbl">Kvartfinaler</div><div class="pt-val">6 pt</div></div>
+      <div class="pt-item"><div class="pt-lbl">Semifinaler</div><div class="pt-val">8 pt</div></div>
+      <div class="pt-item"><div class="pt-lbl">Mester</div><div class="pt-val">10 pt</div></div>
+    </div>
+    <p>1 pt for korrekt hold i top-2, +1 bonus for korrekt plads. Maks. 244 pt i alt.</p>
+    <p>Ved pointlighed: korrekt mester vinder. Præmier: 60% / 30% / 10%.</p>
+  </div>
+</div>
+
+<!-- TIPS -->
+<div class="view" id="view-tips">
+  <div class="card">
+    <div class="person-box">
+      <label>Vælg deltager</label>
+      <div class="person-grid" id="personGrid"></div>
+      <div id="progWrap" style="display:none">
+        <div class="prog-bar"><div class="prog-fill" id="progFill" style="width:0%"></div></div>
+        <p class="prog-lbl" id="progLbl"></p>
+      </div>
+    </div>
+  </div>
+  <div id="tipsContent">
+    <div class="empty"><span class="ico">👆</span>Vælg en deltager for at udfylde tips</div>
+  </div>
+</div>
+
+<!-- SAMMENLIGN -->
+<div class="view" id="view-sammenlign">
+  <p class="sec-lbl">Sammenlign tips</p>
+  <div id="cmpSection"></div>
+</div>
+
+<!-- ADMIN -->
+<div class="view" id="view-admin">
+  <div id="adminLock">
+    <div class="card">
+      <div style="padding:16px">
+        <p style="font-size:14px;font-weight:700;margin-bottom:8px">🔒 Admin – kun for arrangøren</p>
+        <p style="font-size:12px;color:#888;margin-bottom:12px">Indtast koden for at registrere de faktiske resultater</p>
+        <input type="password" class="admin-input" id="adminPwInput" placeholder="Admin-kode" onkeydown="if(event.key==='Enter')tryAdmin()">
+        <button class="save-btn" onclick="tryAdmin()">Lås op</button>
+        <p style="font-size:11px;color:#aaa;text-align:center;margin-top:8px">Standard kode: vm2026</p>
+      </div>
+    </div>
+  </div>
+  <div id="adminPanel" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <p class="sec-lbl" style="margin:0">Registrér resultater</p>
+      <button onclick="lockAdmin()" style="background:none;border:none;color:#888;font-size:12px;cursor:pointer">Lås ✕</button>
+    </div>
+    <p style="font-size:12px;color:#888;margin-bottom:12px">Udfyld de faktiske resultater. Pointtavlen opdateres automatisk for alle.</p>
+    <div id="adminForm"></div>
+    <button class="save-btn" onclick="saveResults()" style="margin-top:8px">💾 Gem resultater for alle</button>
+  </div>
+</div>
+
+<!-- SAVE BAR -->
+<div class="save-bar" id="saveBar">
+  <button class="save-btn" id="saveBtn" onclick="savePicks()">💾 Gem tips</button>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+
+<!-- Firebase via compat SDK - virker med lokale filer i Safari -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script>
+// ─── FIREBASE CONFIG ────────────────────────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyDWKLrqvAJCOg1jVVI-vc4hnQUog8B8h_A",
+  authDomain: "vm-tips-2026-745f2.firebaseapp.com",
+  databaseURL: "https://vm-tips-2026-745f2-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "vm-tips-2026-745f2",
+  storageBucket: "vm-tips-2026-745f2.firebasestorage.app",
+  messagingSenderId: "977309657780",
+  appId: "1:977309657780:web:195e5c35ed1552e4f3a3d0"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const PARTICIPANTS = ['Abdoulie','Ali','Amin','Joe','Lutfi','Mack','Madi','Malik','Saâd','Sidi','Soui'];
+const GROUPS = {
+  A:['Mexico','Sydafrika','Sydkorea','Tjekkiet'],
+  B:['Canada','Bosnien-Hercegovina','Qatar','Schweiz'],
+  C:['Brasilien','Marokko','Haiti','Skotland'],
+  D:['USA','Paraguay','Australien','Tyrkiet'],
+  E:['Tyskland','Curacao','Elfenbenskysten','Ecuador'],
+  F:['Holland','Japan','Sverige','Tunesien'],
+  G:['Belgien','Egypten','Iran','New Zealand'],
+  H:['Spanien','Kap Verde','Saudi-Arabien','Uruguay'],
+  I:['Frankrig','Senegal','Irak','Norge'],
+  J:['Argentina','Algeriet','Østrig','Jordan'],
+  K:['Portugal','DR Congo','Uxbekistan','Colombia'],
+  L:['England','Kroatien','Ghana','Panama'],
+};
+const GK = Object.keys(GROUPS);
+const ALL_TEAMS = [...new Set(Object.values(GROUPS).flat())].sort((a,b)=>a.localeCompare(b,'da'));
+const TOTAL = GK.length*2 + 16 + 8 + 4 + 2 + 1;
+const ADMIN_PW = 'vm2026';
+
+function emptyPicks() {
+  const p = {};
+  GK.forEach(g=>{p[`gw_${g}`]='';p[`g2_${g}`]='';});
+  for(let i=1;i<=16;i++) p[`s16_${i}`]='';
+  for(let i=1;i<=8;i++) p[`s8_${i}`]='';
+  for(let i=1;i<=4;i++) p[`qf_${i}`]='';
+  for(let i=1;i<=2;i++) p[`sf_${i}`]='';
+  p.mester='';
+  return p;
+}
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let allPicks = {};
+let results = emptyPicks();
+let currentPerson = null;
+let draft = null;
+let dirty = false;
+let saving = false;
+PARTICIPANTS.forEach(p=>allPicks[p]=emptyPicks());
+
+// ─── FIREBASE LISTENERS ──────────────────────────────────────────────────────
+function setSyncStatus(state, txt) {
+  const dot = document.getElementById('syncDot');
+  dot.className = 'sync-dot ' + state;
+  document.getElementById('syncTxt').textContent = txt;
+}
+
+db.ref('picks').on('value', snap => {
+  const data = snap.val() || {};
+  PARTICIPANTS.forEach(p => {
+    allPicks[p] = data[p] ? {...emptyPicks(), ...data[p]} : emptyPicks();
+  });
+  setSyncStatus('ok', `Opdateret ${new Date().toLocaleTimeString('da',{hour:'2-digit',minute:'2-digit'})}`);
+  renderScoreboard();
+  if (document.getElementById('view-sammenlign').classList.contains('on')) renderCompare();
+}, err => setSyncStatus('err', 'Forbindelsesfejl'));
+
+db.ref('results').on('value', snap => {
+  if (snap.val()) results = {...emptyPicks(), ...snap.val()};
+  renderScoreboard();
+});
+
+window.loadAll = function() {
+  setSyncStatus('busy', 'Opdaterer…');
+  db.ref('/').get().then(snap => {
+    const data = snap.val() || {};
+    const picks = data.picks || {};
+    PARTICIPANTS.forEach(p => allPicks[p] = picks[p] ? {...emptyPicks(),...picks[p]} : emptyPicks());
+    if (data.results) results = {...emptyPicks(),...data.results};
+    setSyncStatus('ok', `Opdateret ${new Date().toLocaleTimeString('da',{hour:'2-digit',minute:'2-digit'})}`);
+    renderScoreboard();
+  }).catch(() => setSyncStatus('err','Fejl – prøv igen'));
+};
+
+// ─── SCORING ─────────────────────────────────────────────────────────────────
+function calcScore(picks, res) {
+  let t = 0;
+  GK.forEach(g => {
+    const rw=res[`gw_${g}`],r2=res[`g2_${g}`],pw=picks[`gw_${g}`],p2=picks[`g2_${g}`];
+    if(pw && [rw,r2].filter(Boolean).includes(pw)){t++;if(pw===rw)t++;}
+    if(p2 && [rw,r2].filter(Boolean).includes(p2)){t++;if(p2===r2)t++;}
+  });
+  [{pre:'s16_',n:16,pts:3},{pre:'s8_',n:8,pts:4},{pre:'qf_',n:4,pts:6},{pre:'sf_',n:2,pts:8}]
+    .forEach(({pre,n,pts})=>{ for(let i=1;i<=n;i++) if(picks[pre+i]&&picks[pre+i]===res[pre+i]) t+=pts; });
+  if(picks.mester&&picks.mester===res.mester) t+=10;
+  return t;
+}
+function countFilled(picks){ return Object.values(picks).filter(v=>v&&v.trim()).length; }
+
+// ─── TABS ────────────────────────────────────────────────────────────────────
+window.showTab = function(id) {
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('on',['scoreboard','tips','sammenlign','admin'][i]===id));
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+  document.getElementById('view-'+id).classList.add('on');
+  document.getElementById('saveBar').classList.toggle('on', id==='tips'&&currentPerson!==null);
+  if(id==='scoreboard') renderScoreboard();
+  if(id==='sammenlign') renderCompare();
+};
+
+// ─── SCOREBOARD ──────────────────────────────────────────────────────────────
+function renderScoreboard() {
+  const scores = PARTICIPANTS.map(name=>({
+    name, score:calcScore(allPicks[name]||emptyPicks(),results),
+    mester:(allPicks[name]||{}).mester||'–',
+    filled:countFilled(allPicks[name]||emptyPicks()),
+  })).sort((a,b)=>b.score-a.score||b.filled-a.filled);
+
+  const medals=['🥇','🥈','🥉'];
+  const rc=['r1','r2','r3'];
+  document.getElementById('scoreList').innerHTML = scores.map((s,i)=>`
+    <div class="score-row ${rc[i]||''}" onclick="goTips('${s.name}')">
+      <div class="rank-n">${i+1}</div>
+      <div class="score-info">
+        <div class="score-name">${medals[i]||''} ${s.name}</div>
+        <div class="score-sub">🏆 ${s.mester} · ${Math.round(s.filled/TOTAL*100)}% udfyldt</div>
+      </div>
+      <div class="score-pts">
+        <div class="score-pts-n">${s.score}</div>
+        <div class="score-pts-l">point</div>
+      </div>
+    </div>`).join('');
+}
+
+window.goTips = function(name){ showTab('tips'); selectPerson(name); };
+
+// ─── PERSON ───────────────────────────────────────────────────────────────────
+function renderPersonGrid() {
+  document.getElementById('personGrid').innerHTML = PARTICIPANTS.map(name=>
+    `<button class="p-btn${currentPerson===name?' on':''}" id="pb_${name}" onclick="selectPerson('${name}')">${name}</button>`
+  ).join('');
+}
+
+window.selectPerson = function(name) {
+  if(dirty && currentPerson && !confirm(`Ugemte ændringer for ${currentPerson}. Forkast?`)) return;
+  currentPerson = name;
+  draft = {...(allPicks[name]||emptyPicks())};
+  dirty = false;
+  renderPersonGrid();
+  renderTipsForm();
+  updateProgress();
+  document.getElementById('saveBar').classList.add('on');
+  updateSaveBtn();
+};
+
+function updateProgress() {
+  if(!draft) return;
+  const n = countFilled(draft), pct = Math.round(n/TOTAL*100);
+  document.getElementById('progWrap').style.display='block';
+  document.getElementById('progFill').style.width=pct+'%';
+  document.getElementById('progLbl').textContent=`${n}/${TOTAL} udfyldt (${pct}%)`;
+}
+
+function updateSaveBtn() {
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = saving || !dirty;
+  btn.textContent = saving ? '⏳ Gemmer…' : dirty ? `💾 Gem ${currentPerson}s tips` : '✓ Gemt';
+}
+
+// ─── TIPS FORM ────────────────────────────────────────────────────────────────
+function sel(field, teams, cls) {
+  const v = draft[field]||'';
+  return `<select id="f_${field}" onchange="onChg('${field}',this.value)" class="${v?cls:''}">
+    <option value="">– –</option>
+    ${teams.map(t=>`<option${v===t?' selected':''}>${t}</option>`).join('')}
+  </select>`;
+}
+
+function renderTipsForm() {
+  let h = '';
+  h += `<p class="sec-lbl">Gruppefase – vinder &amp; nr. 2</p><div class="grp-grid">`;
+  GK.forEach(g => {
+    const done = draft[`gw_${g}`]&&draft[`g2_${g}`] ? '✅' : '';
+    h += `<div class="card">
+      <div class="grp-hdr"><span>GRUPPE ${g}</span><span>${done}</span></div>
+      <div class="grp-body">
+        <label class="pick-lbl">Vinder</label>${sel(`gw_${g}`,GROUPS[g],'fg')}
+        <label class="pick-lbl">Nr. 2</label>${sel(`g2_${g}`,GROUPS[g],'fg')}
+      </div></div>`;
+  });
+  h += '</div>';
+
+  const rounds=[
+    {lbl:'SEKSTENDEDELSFINALER',pre:'s16_',n:16,pts:'3 pt/hold'},
+    {lbl:'OTTENDEDELSFINALER',pre:'s8_',n:8,pts:'4 pt/hold'},
+    {lbl:'KVARTFINALER',pre:'qf_',n:4,pts:'6 pt/hold'},
+    {lbl:'SEMIFINALER',pre:'sf_',n:2,pts:'8 pt/hold'},
+  ];
+  rounds.forEach(({lbl,pre,n,pts})=>{
+    h += `<p class="sec-lbl">${lbl.charAt(0)+lbl.slice(1).toLowerCase()}</p>
+    <div class="card">
+      <div class="ko-hdr"><span>${lbl}</span><span class="pts-badge">${pts}</span></div>
+      <div class="ko-body">`;
+    for(let i=1;i<=n;i++) h += `<div><label class="pick-lbl">Kamp ${i}</label>${sel(`${pre}${i}`,ALL_TEAMS,'fb')}</div>`;
+    h += '</div></div>';
+  });
+
+  const mv = draft.mester||'';
+  h += `<p class="sec-lbl">Verdensmester</p>
+  <div class="mester-card">
+    <div class="mester-lbl">🏆 Hvem vinder VM 2026?</div>
+    <select id="f_mester" onchange="onChg('mester',this.value)" class="${mv?'fm':''}">
+      <option value="">– Vælg mester –</option>
+      ${ALL_TEAMS.map(t=>`<option${mv===t?' selected':''}>${t}</option>`).join('')}
+    </select>
+  </div>`;
+
+  document.getElementById('tipsContent').innerHTML = h;
+}
+
+window.onChg = function(field, val) {
+  if(!draft) return;
+  draft[field] = val;
+  dirty = true;
+  const el = document.getElementById('f_'+field);
+  if(el) {
+    const isKo = !field.startsWith('gw_') && !field.startsWith('g2_') && field !== 'mester';
+    const isMester = field === 'mester';
+    el.className = val ? (isMester ? 'fm' : isKo ? 'fb' : 'fg') : '';
+  }
+  document.querySelectorAll('#tipsContent .grp-hdr').forEach(h=>{
+    const gl = h.querySelector('span:first-child').textContent.replace('GRUPPE ','');
+    h.querySelector('span:last-child').textContent = draft[`gw_${gl}`]&&draft[`g2_${gl}`] ? '✅' : '';
+  });
+  updateProgress();
+  updateSaveBtn();
+};
+
+// ─── SAVE PICKS ───────────────────────────────────────────────────────────────
+window.savePicks = function() {
+  if(!currentPerson||!draft||saving) return;
+  saving = true; updateSaveBtn();
+  db.ref(`picks/${currentPerson}`).set(draft).then(()=>{
+    allPicks[currentPerson] = {...draft};
+    dirty = false;
+    showToast(`✅ ${currentPerson}s tips er gemt`);
+    renderScoreboard();
+    saving = false; updateSaveBtn();
+  }).catch(()=>{
+    showToast('❌ Gem fejlede – tjek forbindelsen');
+    saving = false; updateSaveBtn();
+  });
+};
+
+// ─── COMPARE ─────────────────────────────────────────────────────────────────
+let openCmp = null;
+window.toggleCmp = function(id) {
+  openCmp = openCmp===id ? null : id;
+  renderCompare();
+};
+
+function renderCompare() {
+  const sections = [
+    {id:'mester', title:'🏆 Verdensmester', keys:[{lbl:'Mester',k:'mester'}]},
+    {id:'gw', title:'📊 Gruppevindere', keys:GK.map(g=>({lbl:`Gruppe ${g}`,k:`gw_${g}`}))},
+    {id:'g2', title:'📊 Nr. 2 i grupper', keys:GK.map(g=>({lbl:`Gruppe ${g}`,k:`g2_${g}`}))},
+    {id:'sf', title:'⚽ Semifinalister', keys:[{lbl:'Semi 1',k:'sf_1'},{lbl:'Semi 2',k:'sf_2'}]},
+  ];
+  document.getElementById('cmpSection').innerHTML = sections.map(sec=>`
+    <div class="card">
+      <div class="cmp-hdr" onclick="toggleCmp('${sec.id}')">
+        <span>${sec.title}</span><span>${openCmp===sec.id?'▲':'▼'}</span>
+      </div>
+      <div class="cmp-body${openCmp===sec.id?' on':''}">
+        <table>
+          <thead><tr>
+            <th class="lft">Felt</th>
+            ${PARTICIPANTS.map(p=>`<th>${p.slice(0,5)}</th>`).join('')}
+          </tr></thead>
+          <tbody>${sections.find(s=>s.id===sec.id).keys.map(({lbl,k})=>`
+            <tr><td class="lft">${lbl}</td>
+            ${PARTICIPANTS.map(p=>{
+              const v=(allPicks[p]||{})[k]||'';
+              return `<td>${v?`<span class="chip">${v.slice(0,8)}</span>`:'<span style="color:#ccc">–</span>'}</td>`;
+            }).join('')}
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`).join('');
+}
+
+// ─── ADMIN ────────────────────────────────────────────────────────────────────
+window.tryAdmin = function() {
+  if(document.getElementById('adminPwInput').value === ADMIN_PW) {
+    document.getElementById('adminLock').style.display='none';
+    document.getElementById('adminPanel').style.display='block';
+    renderAdminForm();
+  } else { showToast('❌ Forkert kode'); }
+};
+window.lockAdmin = function() {
+  document.getElementById('adminLock').style.display='block';
+  document.getElementById('adminPanel').style.display='none';
+  document.getElementById('adminPwInput').value='';
+};
+
+function adminSel(field, teams) {
+  const v = results[field]||'';
+  return `<select id="r_${field}" onchange="results['${field}']=this.value" class="${v?'fg':''}">
+    <option value="">– –</option>
+    ${teams.map(t=>`<option${v===t?' selected':''}>${t}</option>`).join('')}
+  </select>`;
+}
+
+function renderAdminForm() {
+  let h = '';
+  h += `<p class="sec-lbl">Gruppevindere & nr. 2</p><div class="grp-grid">`;
+  GK.forEach(g=>{
+    h += `<div class="card">
+      <div class="grp-hdr"><span>GRUPPE ${g}</span></div>
+      <div class="grp-body">
+        <label class="pick-lbl">Vinder</label>${adminSel(`gw_${g}`,GROUPS[g])}
+        <label class="pick-lbl">Nr. 2</label>${adminSel(`g2_${g}`,GROUPS[g])}
+      </div></div>`;
+  });
+  h += '</div>';
+  [{lbl:'SEKSTENDEDELSFINALER',pre:'s16_',n:16,pts:'3 pt'},
+   {lbl:'OTTENDEDELSFINALER',pre:'s8_',n:8,pts:'4 pt'},
+   {lbl:'KVARTFINALER',pre:'qf_',n:4,pts:'6 pt'},
+   {lbl:'SEMIFINALER',pre:'sf_',n:2,pts:'8 pt'}].forEach(({lbl,pre,n,pts})=>{
+    h += `<p class="sec-lbl">${lbl.charAt(0)+lbl.slice(1).toLowerCase()}</p>
+    <div class="card"><div class="ko-hdr"><span>${lbl}</span><span class="pts-badge">${pts}</span></div>
+    <div class="ko-body">`;
+    for(let i=1;i<=n;i++) h+=`<div><label class="pick-lbl">Kamp ${i}</label>${adminSel(`${pre}${i}`,ALL_TEAMS)}</div>`;
+    h+='</div></div>';
+  });
+  const mv=results.mester||'';
+  h+=`<p class="sec-lbl">Verdensmester</p>
+  <div class="mester-card">
+    <div class="mester-lbl">🏆 Faktisk vinder</div>
+    <select id="r_mester" onchange="results.mester=this.value" class="${mv?'fm':''}">
+      <option value="">– Vælg –</option>
+      ${ALL_TEAMS.map(t=>`<option${mv===t?' selected':''}>${t}</option>`).join('')}
+    </select>
+  </div>`;
+  document.getElementById('adminForm').innerHTML = h;
+}
+
+window.saveResults = function() {
+  document.querySelectorAll('[id^="r_"]').forEach(el=>{
+    const k = el.id.slice(2);
+    results[k] = el.value;
+  });
+  db.ref('results').set(results).then(()=>{
+    showToast('✅ Resultater gemt for alle');
+    renderScoreboard();
+  }).catch(()=>showToast('❌ Gem fejlede'));
+};
+
+// ─── TOAST ────────────────────────────────────────────────────────────────────
+window.showToast = function(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('on');
+  setTimeout(()=>t.classList.remove('on'), 2600);
+};
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+renderPersonGrid();
+renderScoreboard();
+setSyncStatus('busy', 'Forbinder…');
+</script>
+</body>
+</html>
